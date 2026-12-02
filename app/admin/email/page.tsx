@@ -3,8 +3,8 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import type { Session } from '@supabase/supabase-js';
-import { getSupabaseClient } from '../../../lib/supabase';
+import { getSupabaseClient, withSupabaseTimeout } from '../../../lib/supabase';
+import { useAdminSession } from '../../../lib/useAdminSession';
 import {
   attachmentAccept,
   businessEmail,
@@ -18,7 +18,7 @@ interface EmailResponse {
 }
 
 export default function AdminEmailPage() {
-  const [session, setSession] = useState<Session | null>(null);
+  const { session, authReady, sessionError, sessionAttempt, retrySession } = useAdminSession();
   const [ready, setReady] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -35,55 +35,33 @@ export default function AdminEmailPage() {
 
   useEffect(() => {
     let active = true;
-    let version = 0;
-    const check = async (next: Session | null) => {
-      const current = ++version;
-      setReady(false);
-      setIsAdmin(false);
-      setSession(next);
-      if (!next) {
-        setReady(true);
-        return;
-      }
-      try {
-        const { data, error: membershipError } = await getSupabaseClient()
-          .from('admin_users').select('user_id').eq('user_id', next.user.id).maybeSingle();
-        if (membershipError) throw membershipError;
-        if (active && current === version) setIsAdmin(Boolean(data));
-      } catch (authError) {
-        console.error('Email composer access check failed:', authError);
-        if (active && current === version) setError('Could not check admin access. Please refresh or sign in again.');
-      } finally {
-        if (active && current === version) setReady(true);
-      }
-    };
-    try {
-      const supabase = getSupabaseClient();
-      const { data } = supabase.auth.onAuthStateChange((_event, next) => {
-        if (active) void check(next);
-      });
-      const initialVersion = version;
-      void supabase.auth.getSession().then(({ data: current, error: sessionError }) => {
-        if (sessionError) throw sessionError;
-        if (active && version === initialVersion) void check(current.session);
-      }).catch((authError: unknown) => {
-        console.error('Email composer session check failed:', authError);
-        if (active) {
-          setError('Could not check your session. Please sign in again.');
-          setReady(true);
-        }
-      });
-      return () => {
-        active = false;
-        data.subscription.unsubscribe();
-      };
-    } catch (authError) {
-      console.error('Email composer configuration error:', authError);
-      setError('The admin dashboard is not configured.');
+    setReady(false);
+    setIsAdmin(false);
+    setError(null);
+    if (!authReady) return () => { active = false; };
+    if (!session) {
       setReady(true);
       return () => { active = false; };
     }
-  }, []);
+    const check = async () => {
+      try {
+        const { data, error: membershipError } = await withSupabaseTimeout(
+          (signal) => getSupabaseClient().from('admin_users').select('user_id')
+            .eq('user_id', session.user.id).abortSignal(signal).maybeSingle(),
+          'Checking admin access timed out. Please check your connection and retry.'
+        );
+        if (membershipError) throw membershipError;
+        if (active) setIsAdmin(Boolean(data));
+      } catch (authError) {
+        console.error('Email composer access check failed:', authError);
+        if (active) setError(authError instanceof Error ? authError.message : 'Could not check admin access. Please retry.');
+      } finally {
+        if (active) setReady(true);
+      }
+    };
+    void check();
+    return () => { active = false; };
+  }, [session, authReady, sessionAttempt]);
 
   const draftChanged = () => {
     requestId.current = null;
@@ -106,8 +84,11 @@ export default function AdminEmailPage() {
     setError(null);
     setNotice(null);
     try {
-      const { data, error: sessionError } = await getSupabaseClient().auth.getSession();
-      if (sessionError) throw sessionError;
+      const { data, error: sendSessionError } = await withSupabaseTimeout(
+        () => getSupabaseClient().auth.getSession(),
+        'Checking your session timed out. Your draft is unchanged. Please retry.'
+      );
+      if (sendSessionError) throw sendSessionError;
       if (!data.session) throw new Error('Please sign in again before sending.');
       if (!requestId.current) requestId.current = crypto.randomUUID();
       const body = new FormData();
@@ -150,9 +131,12 @@ export default function AdminEmailPage() {
         <p className="summary">Send branded emails from {businessEmail}. Replies arrive through your existing email forwarding.</p>
         <Link href="/admin" className="adminSecondaryButton">Back to admin / sign in</Link>
       </section>
-      {error && <p className="adminAlert" role="alert">{error}</p>}
+      {(error || sessionError) && <p className="adminAlert" role="alert">{sessionError || error}</p>}
+      {(error || sessionError) && !isAdmin && (
+        <button type="button" className="adminSecondaryButton" onClick={retrySession}>Retry loading</button>
+      )}
       {notice && <p className="adminNotice" role="status">{notice}</p>}
-      {!ready ? (
+      {!ready || !authReady ? (
         <p className="adminStatus" role="status">Checking admin access...</p>
       ) : !session || !isAdmin ? (
         <section className="panelCard adminLogin">

@@ -127,6 +127,25 @@ export interface Database {
 
 let client: ReturnType<typeof createClient<Database>> | null = null;
 
+export async function withSupabaseTimeout<T>(
+  operation: (signal: AbortSignal) => PromiseLike<T>,
+  message: string
+): Promise<T> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const timeout = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => {
+        reject(new Error(message));
+        controller.abort();
+      }, 15000);
+    });
+    return await Promise.race([operation(controller.signal), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function getSupabaseClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;

@@ -56,6 +56,9 @@ accepts the email; failures are shown on the form and logged on the server.
 ## Sending business emails
 
 Sign in at `/admin` and choose **Business Email**, or open `/admin/email`.
+The admin pages restore the session first, then load data outside Supabase auth
+callbacks. Session/access/dashboard reads time out after 15 seconds with a
+visible error and **Retry loading**, rather than leaving a permanent spinner.
 The composer sends to one recipient at a time from
 `Emerald Spotless <info@emeraldspotless.ie>`, with the same address as Reply-To.
 It uses the existing server-only `RESEND_API_KEY`; no new key or subscription is

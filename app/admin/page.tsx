@@ -3,9 +3,9 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import type { FormEvent } from 'react';
-import type { Session } from '@supabase/supabase-js';
 import type { AvailabilitySlot, Booking, PaymentStatus } from '../../lib/supabase';
-import { getSupabaseClient } from '../../lib/supabase';
+import { getSupabaseClient, withSupabaseTimeout } from '../../lib/supabase';
+import { useAdminSession } from '../../lib/useAdminSession';
 import { formatSlotTime, getSlotDates, getSlotDuration } from '../../lib/availability';
 
 interface AdminApiResponse {
@@ -33,8 +33,7 @@ function isPaymentStatus(value: string): value is PaymentStatus {
 }
 
 export default function AdminPage() {
-  const [session, setSession] = useState<Session | null>(null);
-  const [authReady, setAuthReady] = useState(false);
+  const { session, authReady, sessionError, sessionAttempt, retrySession } = useAdminSession();
   const [isAdmin, setIsAdmin] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [dashboardError, setDashboardError] = useState<string | null>(null);
@@ -55,48 +54,43 @@ export default function AdminPage() {
 
   useEffect(() => {
     let active = true;
-    let loadedUserId: string | null = null;
-
-    const loadDashboard = async (activeSession: Session) => {
+    setDashboardError(null);
+    if (!authReady) {
       setIsLoading(true);
-      setDashboardError(null);
+      return () => { active = false; };
+    }
+    if (!session) {
+      setIsAdmin(false);
+      setBookings([]);
+      setSlots([]);
+      setIsLoading(false);
+      return () => { active = false; };
+    }
+    const loadDashboard = async () => {
+      setIsLoading(true);
+      setIsAdmin(false);
       try {
         const supabase = getSupabaseClient();
-        const { data: membership, error: membershipError } = await supabase
-          .from('admin_users')
-          .select('user_id')
-          .eq('user_id', activeSession.user.id)
-          .maybeSingle();
-
-        if (membershipError) throw membershipError;
-        if (!membership) {
-          if (active && loadedUserId === activeSession.user.id) {
-            setIsAdmin(false);
-            setBookings([]);
-            setSlots([]);
-          }
-          return;
-        }
-
-        const [bookingResult, slotResult] = await Promise.all([
-          supabase
-            .from('bookings')
-            .select('*')
-            .order('preferred_date')
-            .order('preferred_time'),
-          supabase
-            .from('availability_slots')
-            .select('*')
-            .order('slot_date')
-            .order('slot_time'),
-        ]);
-
-        if (bookingResult.error) throw bookingResult.error;
-        if (slotResult.error) throw slotResult.error;
-        if (active && loadedUserId === activeSession.user.id) {
-          setIsAdmin(true);
-          setBookings(bookingResult.data);
-          setSlots(slotResult.data);
+        const result = await withSupabaseTimeout(async (signal) => {
+          const { data: membership, error: membershipError } = await supabase
+            .from('admin_users').select('user_id').eq('user_id', session.user.id)
+            .abortSignal(signal).maybeSingle();
+          if (membershipError) throw membershipError;
+          if (!membership) return { admin: false, bookings: [], slots: [] };
+          const [bookingResult, slotResult] = await Promise.all([
+            supabase.from('bookings').select('*').order('preferred_date')
+              .order('preferred_time').abortSignal(signal),
+            supabase.from('availability_slots').select('*').order('slot_date')
+              .order('slot_time').abortSignal(signal),
+          ]);
+          if (bookingResult.error) throw bookingResult.error;
+          if (slotResult.error) throw slotResult.error;
+          return { admin: true, bookings: bookingResult.data, slots: slotResult.data };
+        }, 'Loading the dashboard timed out. Please check your connection and retry.');
+        if (active) {
+          setIsAdmin(result.admin);
+          setBookings(result.bookings);
+          setSlots(result.slots);
         }
       } catch (error) {
         console.error('Could not load the admin dashboard:', error);
@@ -112,62 +106,9 @@ export default function AdminPage() {
       }
     };
 
-    const updateSession = (nextSession: Session | null) => {
-      if (!active) return;
-      setSession(nextSession);
-      setAuthReady(true);
-      setDashboardError(null);
-      if (!nextSession) {
-        loadedUserId = null;
-        setIsAdmin(false);
-        setBookings([]);
-        setSlots([]);
-        setIsLoading(false);
-        return;
-      }
-      if (loadedUserId !== nextSession.user.id) {
-        loadedUserId = nextSession.user.id;
-        void loadDashboard(nextSession);
-      }
-    };
-
-    try {
-      const supabase = getSupabaseClient();
-      const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-        updateSession(nextSession);
-      });
-
-      void supabase.auth
-        .getSession()
-        .then(({ data: sessionData, error }) => {
-          if (error) throw error;
-          updateSession(sessionData.session);
-        })
-        .catch((error: unknown) => {
-          console.error('Could not check the admin session:', error);
-          if (active) {
-            setDashboardError('Could not check your admin session. Please refresh.');
-            setIsLoading(false);
-            setAuthReady(true);
-          }
-        });
-
-      return () => {
-        active = false;
-        data.subscription.unsubscribe();
-      };
-    } catch (error) {
-      console.error('Supabase is not configured for the admin dashboard:', error);
-      setDashboardError(
-        'The admin dashboard is not configured. Set up Supabase before signing in.'
-      );
-      setIsLoading(false);
-      setAuthReady(true);
-      return () => {
-        active = false;
-      };
-    }
-  }, []);
+    void loadDashboard();
+    return () => { active = false; };
+  }, [session, authReady, sessionAttempt]);
 
   const handleSignIn = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -339,10 +280,13 @@ export default function AdminPage() {
         </p>
       </section>
 
-      {dashboardError && (
+      {(dashboardError || sessionError) && (
         <p className="adminAlert" role="alert">
-          {dashboardError}
+          {sessionError || dashboardError}
         </p>
+      )}
+      {(dashboardError || sessionError) && (
+        <button type="button" className="adminSecondaryButton" onClick={retrySession}>Retry loading</button>
       )}
       {notice && (
         <p className="adminNotice" role="status">
@@ -384,6 +328,12 @@ export default function AdminPage() {
               {isSigningIn ? 'Signing in…' : 'Sign in'}
             </button>
           </form>
+        </section>
+      ) : dashboardError && !isAdmin ? (
+        <section className="panelCard adminLogin">
+          <h2>Dashboard unavailable</h2>
+          <p>Use Retry loading above, or sign out and sign in again.</p>
+          <button type="button" className="adminSecondaryButton" onClick={handleSignOut}>Sign out</button>
         </section>
       ) : !isAdmin ? (
         <section className="panelCard adminLogin">
