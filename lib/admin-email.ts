@@ -64,10 +64,10 @@ export function brandedEmail(message: string) {
   return {
     text: `${message}\n\n${signature}`,
     html: `<!doctype html><html><body style="font-family:Arial,sans-serif;color:#183b31;line-height:1.6">
-<div style="max-width:600px;margin:auto;padding:24px">
+<div style="max-width:600px;margin:auto;padding:24px;text-align:center">
 <div style="color:#222">${escapeHtml(message).replace(/\r\n|\r|\n/g, '<br>')}</div>
 <div style="border-top:2px solid #147d57;margin-top:28px;padding-top:20px">
-<img src="cid:emerald-spotless-logo" alt="Emerald Spotless" width="200" style="display:block;max-width:100%;height:auto;margin-bottom:12px">
+<img src="cid:emerald-spotless-logo" alt="Emerald Spotless" width="200" style="display:inline-block;max-width:100%;height:auto;margin-bottom:12px"><br>
 <strong>Emerald Spotless Cleaning Company</strong><br>
 <a href="mailto:${businessEmail}" style="color:#147d57">${businessEmail}</a><br>
 <a href="https://www.emeraldspotless.ie" style="color:#147d57">www.emeraldspotless.ie</a><br>

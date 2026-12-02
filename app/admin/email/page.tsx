@@ -187,9 +187,11 @@ export default function AdminEmailPage() {
               <p><strong>From:</strong> Emerald Spotless &lt;{businessEmail}&gt;</p>
               <p><strong>To:</strong> {to.trim()}</p>
               <p><strong>Subject:</strong> {subject.trim()}</p>
-              <p className="emailMessagePreview">{message}</p>
-              <img src="/logo.png" alt="Emerald Spotless" className="emailSignatureLogo" />
-              <p><strong>Emerald Spotless Cleaning Company</strong><br />{businessEmail}<br />www.emeraldspotless.ie<br />+353 45 870 407 | +353 85 286 4466</p>
+              <div className="emailContentPreview">
+                <p className="emailMessagePreview">{message}</p>
+                <img src="/logo.png" alt="Emerald Spotless" className="emailSignatureLogo" />
+                <p><strong>Emerald Spotless Cleaning Company</strong><br />{businessEmail}<br />www.emeraldspotless.ie<br />+353 45 870 407 | +353 85 286 4466</p>
+              </div>
               <p>{files.length} attachment(s): {files.map((file) => file.name).join(', ') || 'None'}</p>
               <div className="adminToolbar">
                 <button type="button" className="submitBtn" disabled={sending} onClick={() => void send()}>

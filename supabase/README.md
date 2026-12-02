@@ -65,7 +65,7 @@ It uses the existing server-only `RESEND_API_KEY`; no new key or subscription is
 required. The key must permit sending from the verified `emeraldspotless.ie`
 domain. Booking and contact senders are unchanged.
 
-Emails include an escaped HTML message, an embedded logo and business signature,
+Emails include a centred, escaped HTML message, an embedded logo and business signature,
 plus a plain-text alternative. Attach up to three PDF, DOC/DOCX, JPG or PNG files
 totalling no more than 3 MB. The website does not store drafts or attachments;
 Resend processes and retains sent messages according to its plan. Attachments are

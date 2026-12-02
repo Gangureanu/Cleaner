@@ -1578,6 +1578,10 @@ body:has(.posterPage) {
   overflow-wrap: anywhere;
 }
 
+.emailContentPreview {
+  text-align: center;
+}
+
 .emailMessagePreview {
   white-space: pre-wrap;
 }
