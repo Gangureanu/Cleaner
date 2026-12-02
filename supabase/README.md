@@ -53,6 +53,36 @@ and verified `BOOKING_FROM_EMAIL` sender. Enquiries go to
 is required on the visitor's device. The form only confirms success after Resend
 accepts the email; failures are shown on the form and logged on the server.
 
+## Sending business emails
+
+Sign in at `/admin` and choose **Business Email**, or open `/admin/email`.
+The composer sends to one recipient at a time from
+`Emerald Spotless <info@emeraldspotless.ie>`, with the same address as Reply-To.
+It uses the existing server-only `RESEND_API_KEY`; no new key or subscription is
+required. The key must permit sending from the verified `emeraldspotless.ie`
+domain. Booking and contact senders are unchanged.
+
+Emails include an escaped HTML message, an embedded logo and business signature,
+plus a plain-text alternative. Attach up to three PDF, DOC/DOCX, JPG or PNG files
+totalling no more than 3 MB. The website does not store drafts or attachments;
+Resend processes and retains sent messages according to its plan. Attachments are
+not malware-scanned by the website. Use trusted files and individual business
+correspondence only, not bulk mail.
+
+Both the composer and sending endpoint require an existing `admin_users`
+membership. Review the recipient, message and attachments before confirming.
+The draft is cleared only after provider acceptance, which is not confirmation
+of inbox delivery. An unchanged retry reuses a user-scoped Resend idempotency key
+to prevent duplicates within Resend's 24-hour window. After an uncertain send,
+check Resend before editing, reloading or retrying after that window. Drafts
+are not retained after leaving/reloading the page.
+
+Replies still depend on the existing ImprovMX forwarding for
+`info@emeraldspotless.ie`. This feature is an outgoing composer, not an inbox.
+The free Resend quota (currently 100 emails/day and 3,000/month) is shared with
+booking and contact emails. Verify an approved real test and forwarding before
+relying on it for business correspondence.
+
 ## Updating an existing database for slot end times
 
 Before deploying the end-time feature, rerun [`schema.sql`](./schema.sql) in the

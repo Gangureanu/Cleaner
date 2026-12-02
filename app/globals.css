@@ -1564,3 +1564,26 @@ body:has(.posterPage) {
     font-size: 0.74rem;
   }
 }
+.emailFields {
+  display: grid;
+  gap: 20px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.emailReview {
+  margin-top: 24px;
+  overflow-wrap: anywhere;
+}
+
+.emailMessagePreview {
+  white-space: pre-wrap;
+}
+
+.emailSignatureLogo {
+  width: 200px;
+  max-width: 100%;
+  height: auto;
+}

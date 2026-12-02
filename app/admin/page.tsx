@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import type { FormEvent } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import type { AvailabilitySlot, Booking, PaymentStatus } from '../../lib/supabase';
@@ -399,6 +400,7 @@ export default function AdminPage() {
         <>
           <div className="adminToolbar">
             <p>Signed in as {session.user.email}</p>
+            <Link href="/admin/email" className="adminSecondaryButton">Business Email</Link>
             <button type="button" className="adminSecondaryButton" onClick={handleSignOut}>
               Sign out
             </button>

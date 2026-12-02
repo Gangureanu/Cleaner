@@ -4,7 +4,7 @@ import {
   sendBookingRescheduledEmail,
   sendBookingStatusEmail,
 } from '../../../../lib/booking-email';
-import { createSupabaseServerClient } from '../../../../lib/supabase-server';
+import { requireAdmin } from '../../../../lib/admin-auth';
 
 interface AdminBookingUpdate {
   bookingId: string;
@@ -44,10 +44,9 @@ function isAdminBookingUpdate(value: unknown): value is AdminBookingUpdate {
 }
 
 export async function PATCH(request: Request) {
-  const token = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '');
-  if (!token) {
-    return NextResponse.json({ error: 'Please sign in as an admin.' }, { status: 401 });
-  }
+  const access = await requireAdmin(request);
+  if (access.response) return access.response;
+  const { supabase } = access;
 
   let payload: unknown;
   try {
@@ -58,39 +57,6 @@ export async function PATCH(request: Request) {
 
   if (!isAdminBookingUpdate(payload)) {
     return NextResponse.json({ error: 'Invalid booking update.' }, { status: 400 });
-  }
-
-  let supabase: ReturnType<typeof createSupabaseServerClient>;
-  try {
-    supabase = createSupabaseServerClient(token);
-  } catch (error) {
-    console.error('Admin database configuration error:', error);
-    return NextResponse.json(
-      { error: 'The booking dashboard is not configured.' },
-      { status: 503 }
-    );
-  }
-
-  const { data: userData, error: userError } = await supabase.auth.getUser(token);
-  if (userError || !userData.user) {
-    return NextResponse.json({ error: 'Your admin session has expired.' }, { status: 401 });
-  }
-
-  const { data: membership, error: membershipError } = await supabase
-    .from('admin_users')
-    .select('user_id')
-    .eq('user_id', userData.user.id)
-    .maybeSingle();
-
-  if (membershipError) {
-    console.error('Admin access check failed:', membershipError);
-    return NextResponse.json(
-      { error: 'Could not verify admin access.' },
-      { status: 503 }
-    );
-  }
-  if (!membership) {
-    return NextResponse.json({ error: 'Admin access is required.' }, { status: 403 });
   }
 
   const { data: currentBooking, error: currentError } = await supabase
